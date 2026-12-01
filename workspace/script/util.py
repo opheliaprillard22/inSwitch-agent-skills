@@ -461,16 +461,16 @@ _REPEAT_WARNED = set()
 _SEEN = {}
 
 
-def _debug(message: str) -> None:
+def _debug(message: str, prefix: str = "k8s-manager") -> None:
     if _DEBUG:
-        print(f"[k8s-manager] {message}", file=sys.stderr, flush=True)
+        print(f"[{prefix}] {message}", file=sys.stderr, flush=True)
 
 
-def _debug_request_start(method: str, url: str) -> float:
+def _debug_request_start(method: str, url: str, prefix: str = "k8s-manager") -> float:
     """Log the outgoing request and warn when one is being repeated a lot."""
     global _REQUEST_COUNT
     _REQUEST_COUNT += 1
-    _debug(f"#{_REQUEST_COUNT} -> {method} {url}")
+    _debug(f"#{_REQUEST_COUNT} -> {method} {url}", prefix)
 
     key = f"{method} {url}"
     _SEEN[key] = _SEEN.get(key, 0) + 1
@@ -481,18 +481,22 @@ def _debug_request_start(method: str, url: str) -> float:
                 f"WARNING: {key} has now been sent {threshold} times in this "
                 "process. Each one is a separate blocking round trip - you are "
                 "probably looping over a plan set. Fetch the state once and "
-                "compare in memory instead."
+                "compare in memory instead.",
+                prefix,
             )
     return time.monotonic()
 
 
-def _debug_request_end(started: float, outcome: str) -> None:
+def _debug_request_end(
+    started: float, outcome: str, prefix: str = "k8s-manager"
+) -> None:
     global _REQUEST_SECONDS
     elapsed = time.monotonic() - started
     _REQUEST_SECONDS += elapsed
     _debug(
         f"#{_REQUEST_COUNT} <- {outcome} in {elapsed:.2f}s "
-        f"(total {_REQUEST_COUNT} requests, {_REQUEST_SECONDS:.1f}s)"
+        f"(total {_REQUEST_COUNT} requests, {_REQUEST_SECONDS:.1f}s)",
+        prefix,
     )
 
 
