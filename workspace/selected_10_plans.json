@@ -1,0 +1,554 @@
+{
+  "plans": [
+    {
+      "plan_id": "deployment-plan-1",
+      "services": [
+        {
+          "service_name": "crosswalk-safety-alert",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.crosswalk_safety_alert"
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "use_existing",
+          "instance_name": "exp14f690-object-in-zone-detection-c66189c5",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "CAR",
+              "PERSON",
+              "TRUCK"
+            ],
+            "ZONES_OF_INTEREST": [
+              "C5_w",
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "use_existing",
+          "instance_name": "exp14f690-object-in-zone-detection-8a3f5d03",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "TWO-WHEELER",
+              "UNKNOWN"
+            ],
+            "ZONES_OF_INTEREST": [
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "plan_id": "deployment-plan-2",
+      "services": [
+        {
+          "service_name": "crosswalk-safety-alert",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.crosswalk_safety_alert"
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "use_existing",
+          "instance_name": "exp14f690-object-in-zone-detection-209a8edf",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "CAR",
+              "PERSON",
+              "TRUCK",
+              "TWO-WHEELER"
+            ],
+            "ZONES_OF_INTEREST": [
+              "C5_w",
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "use_existing",
+          "instance_name": "exp14f690-object-in-zone-detection-a5c3cc72",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "UNKNOWN"
+            ],
+            "ZONES_OF_INTEREST": [
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "plan_id": "deployment-plan-3",
+      "services": [
+        {
+          "service_name": "crosswalk-safety-alert",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.crosswalk_safety_alert"
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "use_existing",
+          "instance_name": "exp14f690-object-in-zone-detection-c66189c5",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "CAR",
+              "PERSON",
+              "TRUCK"
+            ],
+            "ZONES_OF_INTEREST": [
+              "C5_w",
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "TWO-WHEELER"
+            ],
+            "ZONES_OF_INTEREST": [
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "use_existing",
+          "instance_name": "exp14f690-object-in-zone-detection-a5c3cc72",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "UNKNOWN"
+            ],
+            "ZONES_OF_INTEREST": [
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "plan_id": "deployment-plan-4",
+      "services": [
+        {
+          "service_name": "crosswalk-safety-alert",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.crosswalk_safety_alert"
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "use_existing",
+          "instance_name": "exp14f690-object-in-zone-detection-c66189c5",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "CAR",
+              "PERSON",
+              "TRUCK"
+            ],
+            "ZONES_OF_INTEREST": [
+              "C5_w",
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "TWO-WHEELER"
+            ],
+            "ZONES_OF_INTEREST": [
+              "L1_n_ws"
+            ]
+          }
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "TWO-WHEELER"
+            ],
+            "ZONES_OF_INTEREST": [
+              "L2_n_s"
+            ]
+          }
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "use_existing",
+          "instance_name": "exp14f690-object-in-zone-detection-a5c3cc72",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "UNKNOWN"
+            ],
+            "ZONES_OF_INTEREST": [
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "plan_id": "deployment-plan-5",
+      "services": [
+        {
+          "service_name": "crosswalk-safety-alert",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.crosswalk_safety_alert"
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "CAR"
+            ],
+            "ZONES_OF_INTEREST": [
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "PERSON",
+              "TRUCK"
+            ],
+            "ZONES_OF_INTEREST": [
+              "C5_w",
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "use_existing",
+          "instance_name": "exp14f690-object-in-zone-detection-8a3f5d03",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "TWO-WHEELER",
+              "UNKNOWN"
+            ],
+            "ZONES_OF_INTEREST": [
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "plan_id": "deployment-plan-6",
+      "services": [
+        {
+          "service_name": "crosswalk-safety-alert",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.crosswalk_safety_alert"
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "CAR"
+            ],
+            "ZONES_OF_INTEREST": [
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "PERSON",
+              "TRUCK",
+              "TWO-WHEELER"
+            ],
+            "ZONES_OF_INTEREST": [
+              "C5_w",
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "use_existing",
+          "instance_name": "exp14f690-object-in-zone-detection-a5c3cc72",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "UNKNOWN"
+            ],
+            "ZONES_OF_INTEREST": [
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "plan_id": "deployment-plan-7",
+      "services": [
+        {
+          "service_name": "crosswalk-safety-alert",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.crosswalk_safety_alert"
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "CAR",
+              "PERSON"
+            ],
+            "ZONES_OF_INTEREST": [
+              "C5_w",
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "TRUCK"
+            ],
+            "ZONES_OF_INTEREST": [
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "use_existing",
+          "instance_name": "exp14f690-object-in-zone-detection-8a3f5d03",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "TWO-WHEELER",
+              "UNKNOWN"
+            ],
+            "ZONES_OF_INTEREST": [
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "plan_id": "deployment-plan-8",
+      "services": [
+        {
+          "service_name": "crosswalk-safety-alert",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.crosswalk_safety_alert"
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "CAR",
+              "PERSON"
+            ],
+            "ZONES_OF_INTEREST": [
+              "C5_w",
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "TRUCK",
+              "TWO-WHEELER"
+            ],
+            "ZONES_OF_INTEREST": [
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "use_existing",
+          "instance_name": "exp14f690-object-in-zone-detection-a5c3cc72",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "UNKNOWN"
+            ],
+            "ZONES_OF_INTEREST": [
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "plan_id": "deployment-plan-9",
+      "services": [
+        {
+          "service_name": "crosswalk-safety-alert",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.crosswalk_safety_alert"
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "CAR",
+              "PERSON",
+              "TRUCK"
+            ],
+            "ZONES_OF_INTEREST": [
+              "C5_w",
+              "L1_n_ws"
+            ]
+          }
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "CAR",
+              "TRUCK"
+            ],
+            "ZONES_OF_INTEREST": [
+              "L2_n_s"
+            ]
+          }
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "use_existing",
+          "instance_name": "exp14f690-object-in-zone-detection-8a3f5d03",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "TWO-WHEELER",
+              "UNKNOWN"
+            ],
+            "ZONES_OF_INTEREST": [
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "plan_id": "deployment-plan-10",
+      "services": [
+        {
+          "service_name": "crosswalk-safety-alert",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.crosswalk_safety_alert"
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "use_existing",
+          "instance_name": "exp14f690-object-in-zone-detection-c66189c5",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "CAR",
+              "PERSON",
+              "TRUCK"
+            ],
+            "ZONES_OF_INTEREST": [
+              "C5_w",
+              "L1_n_ws",
+              "L2_n_s"
+            ]
+          }
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "TWO-WHEELER",
+              "UNKNOWN"
+            ],
+            "ZONES_OF_INTEREST": [
+              "L1_n_ws"
+            ]
+          }
+        },
+        {
+          "service_name": "object-in-zone-detection",
+          "action": "new_instance",
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection",
+          "env_vars": {
+            "OBJECT_TYPE_FILTER": [
+              "TWO-WHEELER",
+              "UNKNOWN"
+            ],
+            "ZONES_OF_INTEREST": [
+              "L2_n_s"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

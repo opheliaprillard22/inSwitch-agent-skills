@@ -15,6 +15,8 @@ import ReactFlow, {
 import 'reactflow/dist/style.css';
 import logo from './assets/intend-black.svg';
 import ObservabilityView from './components/observability/ObservabilityView';
+import { ActivityStatus, ActivityStep, parseLogRecord, toActivity } from './utils/activity';
+import { EMISSIONS_SCOPE_NOTE, formatEmissions } from './utils/emissions';
 
 const configuredBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
 const AGENT_BASE = configuredBase && configuredBase.length > 0
@@ -30,6 +32,8 @@ type Message = {
   createdAt: string;
   traceId?: string;
   skillRevisions?: SkillRevision[];
+  steps?: ActivityStep[];
+  emissionsKg?: number;
 };
 
 type SkillRevision = {
@@ -117,6 +121,12 @@ const App: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [input, setInput] = useState('');
   const [isSending, setIsSending] = useState(false);
+  // Live progress of the request in flight, built from /logs/stream events
+  // tagged with its request_id.
+  const [liveSteps, setLiveSteps] = useState<ActivityStep[]>([]);
+  const [liveStatus, setLiveStatus] = useState<ActivityStatus | null>(null);
+  const activeRequestId = useRef<string | null>(null);
+  const liveStepsRef = useRef<ActivityStep[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
   const [logStatus, setLogStatus] = useState<'connected' | 'disconnected'>('disconnected');
@@ -213,7 +223,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages, scrollToBottom]);
+  }, [messages, liveSteps, liveStatus, scrollToBottom]);
 
   useEffect(() => {
     const node = logListRef.current;
@@ -521,6 +531,16 @@ const App: React.FC = () => {
       if (!event.data) return;
       setLogs((prev) => [...prev, event.data]);
       handleStructuredLog(event.data);
+
+      const record = parseLogRecord(event.data);
+      if (!record || !activeRequestId.current) return;
+      if (record.request_id !== activeRequestId.current) return;
+      const { step, status } = toActivity(record);
+      if (step) {
+        liveStepsRef.current = [...liveStepsRef.current, step];
+        setLiveSteps(liveStepsRef.current);
+      }
+      if (status) setLiveStatus(status);
     };
 
     return () => {
@@ -548,11 +568,17 @@ const App: React.FC = () => {
     pushMessage(userMessage);
     setIsSending(true);
 
+    const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    activeRequestId.current = requestId;
+    liveStepsRef.current = [];
+    setLiveSteps([]);
+    setLiveStatus(null);
+
     try {
       const response = await fetch(API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ input: trimmed })
+        body: JSON.stringify({ input: trimmed, request_id: requestId })
       });
 
       if (!response.ok) {
@@ -563,6 +589,7 @@ const App: React.FC = () => {
         response?: string;
         trace_id?: string;
         skill_revisions?: unknown;
+        emissions_kg?: number | null;
       };
       const agentText = json.response ?? 'No response received.';
       const skillRevisions = normalizeSkillRevisions(json.skill_revisions);
@@ -573,7 +600,9 @@ const App: React.FC = () => {
         text: agentText,
         createdAt: new Date().toISOString(),
         traceId: typeof json.trace_id === 'string' ? json.trace_id : undefined,
-        skillRevisions: skillRevisions.length > 0 ? skillRevisions : undefined
+        skillRevisions: skillRevisions.length > 0 ? skillRevisions : undefined,
+        steps: liveStepsRef.current.length > 0 ? liveStepsRef.current : undefined,
+        emissionsKg: typeof json.emissions_kg === 'number' ? json.emissions_kg : undefined
       });
     } catch (err) {
       console.error(err);
@@ -585,9 +614,31 @@ const App: React.FC = () => {
         createdAt: new Date().toISOString()
       });
     } finally {
+      activeRequestId.current = null;
+      liveStepsRef.current = [];
+      setLiveSteps([]);
+      setLiveStatus(null);
       setIsSending(false);
     }
   };
+
+  const renderSteps = (steps: ActivityStep[]) => (
+    <ol className="activity-steps">
+      {steps.map((step) => (
+        <li key={step.id} className={`activity-step activity-${step.kind}`}>
+          <span className="activity-agent">{step.agent}</span>
+          {step.detail ? (
+            <details className="activity-more">
+              <summary className="activity-text">{step.text}</summary>
+              {renderMarkdown(step.detail, 'markdown-content activity-text')}
+            </details>
+          ) : (
+            <span className="activity-text">{step.text}</span>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter' && !event.shiftKey) {
@@ -1139,9 +1190,22 @@ const App: React.FC = () => {
                       </div>
                       {message.role === 'agent' ? (
                         <>
+                          {message.steps && (
+                            <details className="activity-details">
+                              <summary>
+                                {message.steps.length} step{message.steps.length === 1 ? '' : 's'}
+                              </summary>
+                              {renderSteps(message.steps)}
+                            </details>
+                          )}
                           {renderMarkdown(message.text, 'markdown-content message-markdown-content')}
                           {(message.traceId || message.skillRevisions) && (
                             <div className="message-actions">
+                              {message.emissionsKg !== undefined && (
+                                <span className="message-emissions" title={EMISSIONS_SCOPE_NOTE}>
+                                  {formatEmissions(message.emissionsKg)}
+                                </span>
+                              )}
                               {message.traceId && (
                                 <button
                                   type="button"
@@ -1172,6 +1236,23 @@ const App: React.FC = () => {
                     </div>
                   </div>
                 ))}
+                {isSending && (
+                  <div className="message-row agent">
+                    <div className="message-bubble activity-bubble" aria-live="polite">
+                      {renderSteps(liveSteps)}
+                      <div className="activity-status">
+                        <span className="activity-spinner" />
+                        {liveStatus ? (
+                          <span>
+                            <strong>{liveStatus.agent}</strong> {liveStatus.text}
+                          </span>
+                        ) : (
+                          <span>Sending…</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
               {error && <div className="error-banner">{error}</div>}
             </section>

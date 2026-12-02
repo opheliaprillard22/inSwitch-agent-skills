@@ -52,7 +52,7 @@ Keep the feedback to the user concise.
    - The sub-agent returns a JSON object mapping spatial roles to canonical zone IDs, plus ranked alternatives and a rationale.
    - If the sub-agent returns ambiguous candidates, surface them to the user as a single multiple-choice question instead of asking for raw zone IDs.
    - Use the resolved zone IDs in step 3.
-5. Ask the user whether they would like to have the most balanced options between performance and sustainability, or the best options for performance, or the best option for sustainability. If they want the most balanced option
+5. Ask the user whether they would like to have the most balanced options between performance and sustainability, or the best options for performance, or the best option for sustainability.
 6. Before calling `generate_deployment_plans(fixed_services, service_variants)`, convert the user-facing intent selections into the exact planner payload that the function expects.
 
    - The values already shown to the user are the source of truth: extract the actual object-type selections and the actual zone selections from those resolved intent values. If the intent was resolved by the `gate-spatial-reasoning` sub-agent, use the resolved zone IDs.
@@ -105,8 +105,8 @@ Background rule: build the full canonical set internally from the actual selecte
 
 - For each service in a plan, check whether an instance with matching env is already deployed: call `is_service_deployed(expected)` from `/workspace/script/util.py`. Only include the essential variables in the expected dict - ignore those with default values, those you are not certain about, and those related to `KAFKA`. If no instance is found, add the current service to `to_deploy` in post-order.
 - `is_service_deployed` reports a match on env values only. Check `matched_instance.ready` before counting an instance as reusable: an instance scaled to zero still matches on env but is not running.
-11. Based on the information provided from the user in step 7 about the preference, and based on all the plans and the current cluster state, select 10 plans you believe are the best options for user.
-10. Get the performance score for those 10 selected plans (from step 11): run the function with the alternative plans and get the performance score for each plan. For now you will generate the score for each plan randomly based on your assumption of performance. For each of the plans, the output should be in the following format:
+10. Based on the information provided from the user in step 5 about the preference, on all the generated plans in step 7, and the current cluster state (the running services); select 10 plans you believe are the best options for user. Include plans that reuses existing services found in step 9 (if any matches). More reuse of services if the choise is sustainability or balanced, less if the choice is performance - but still in these 10 plans I wan't you to focus on the best options and not purely on the user choice. 
+11. Get the performance score for those 10 selected plans (from step 11): run the function with the alternative plans and get the performance score for each plan. For now you will generate the score for each plan randomly based on your assumption of performance. For each of the plans, the output should be in the following format:
   {
   "verdict": "ACCEPT",
   "score": { "score": 7, "level": "MAJOR" },
@@ -116,7 +116,7 @@ Background rule: build the full canonical set internally from the actual selecte
   "adjustment": null,
   "alternatives": []
 }
-11. Get the sustainability score for those 10 selected plans (from step 11): run the function with the alternative plans and get the sustainability score for each plan. For now you will generate the score for each plan randomly based on your assumption of sustainability (most reusable). For each of the plans, the output should be in the following format:
+12. Get the sustainability score for those 10 selected plans (from step 11): run the function with the plans and get the sustainability score for each plan. For now you will generate the score for each plan randomly based on your assumption of sustainability (most reusable). For each of the plans, the output should be in the following format:
   {
   "verdict": "ACCEPT",
   "score": { "score": 7, "level": "MAJOR" },
@@ -126,10 +126,41 @@ Background rule: build the full canonical set internally from the actual selecte
   "adjustment": null,
   "alternatives": []
 }
-12. Based on the user preference stated in step 7: If they want the best option for performance, select the three plans with the highest performance scores. If they want the best option for sustainability, select three plans with the highest sustainability scores. If they did not have a preference, suggestion the three best plans overall and ask them to select one of the alternatives to proceed. Show the user the performance and sustainability scores for each alternative plan, and ask them to select one of the alternatives to proceed. Show both the sustainability and performance scores, and the amount of services it reuses for each of the alternatives.
-13. Show to-be-deployed lists of services, then ask: `Proceed with deployment? (yes/no)`. 
-14. If confirmed, deploy each service in order with `create_instance(service_name, env_vars=...)`. Do not hand-write `POST /instances`.
-15. Stop on first failure and return partial results.
+13. Based on the user preference stated in step 7: If they want the best option for performance, select the three plans with the highest performance scores. If they want the best option for sustainability, select three plans with the highest sustainability scores. If they did not have a preference, suggestion the three best plans overall and ask them to select one of the alternatives to proceed. Show the user the performance and sustainability scores for each alternative plan, and ask them to select one of the alternatives to proceed. Show both the sustainability and performance scores, and the amount of services it reuses for each of the alternatives.
+14. Show to-be-deployed lists of services, then ask: `Proceed with deployment? (yes/no)`. 
+15. If confirmed, deploy each service in order with `create_instance(service_name, env_vars=...)`. Do not hand-write `POST /instances`. If the selected plan includes the reuse of existing services, re-deploy these services.
+16. Stop on first failure and return partial results.
+17. If user asks for an overview of the 10 alternative plans you selected out of the generated plans, I want you to turn the plans into a json file with the following structure (here is an example): 
+"plans": [ 
+    { 
+      "plan_id": "deployment-plan-1", 
+      "services": [ 
+        { 
+          "service_name": "object-in-zone-detection", 
+          "action": "new_instance", 
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection", 
+          "env_vars": { "OBJECT_TYPE_FILTER": ["PERSON"], "ZONES_OF_INTEREST": ["C5_w"] } 
+        }, 
+        { 
+          "service_name": "object-speeds", 
+          "action": "use_existing", 
+          "instance_name": "object-speeds-136c85a2", 
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_speeds", 
+          "env_vars": { "OBJECT_TYPE_FILTER": ["CAR", "TRUCK"] } 
+        }, 
+        { 
+          "service_name": "object-in-zone-detection", 
+          "action": "update_existing", 
+          "instance_name": "exp226550-object-in-zone-detection-058bb9af", 
+          "dest_topic": "city_lab.paradise_mall_sofia.lidar.object_in_zone_detection", 
+          "env_vars_before": { "OBJECT_TYPE_FILTER": ["CAR"], "ZONES_OF_INTEREST": ["L1_n_ws"] }, 
+          "env_vars": { "OBJECT_TYPE_FILTER": ["CAR", "PERSON"], "ZONES_OF_INTEREST": ["L1_n_ws"] } 
+        } 
+      ] 
+    }, 
+    { "plan_id": "deployment-plan-2", "services": [...] }, 
+    { "plan_id": "deployment-plan-3", "services": [...] } 
+  ] 
 
 
 
