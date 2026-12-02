@@ -808,3 +808,19 @@
     grid-template-columns: 1fr;
   }
 }
+
+.kpi-card-emissions {
+  background: linear-gradient(180deg, rgba(34, 197, 94, 0.08), rgba(255, 255, 255, 0.95));
+  border-color: rgba(34, 197, 94, 0.4);
+}
+
+.kpi-grid-extra:has(.kpi-card-emissions) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 640px;
+}
+
+.observability-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}

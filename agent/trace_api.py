@@ -117,11 +117,21 @@ def list_traces(limit: int = 50, offset: int = 0) -> Dict[str, Any]:
                 "llm_calls": agg["llm_calls"] or 0,
                 "tool_calls": agg["tool_calls"] or 0,
                 "total_cost_usd": round(total_cost, 6),
+                "emissions_kg": _float_or_none(
+                    root_attrs.get("energy.emissions_kg")
+                ),
             })
 
         return {"traces": traces, "limit": limit, "offset": offset}
     finally:
         conn.close()
+
+
+def _float_or_none(value: Any) -> Optional[float]:
+    try:
+        return None if value is None else float(value)
+    except (TypeError, ValueError):
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -173,6 +183,22 @@ def metrics_summary(since_ts: Optional[float] = None) -> Dict[str, Any]:
             except (json.JSONDecodeError, ValueError):
                 pass
 
+        # Emissions of this machine (CodeCarbon), stored on root spans
+        emission_rows = conn.execute(
+            "SELECT attributes_json FROM spans "
+            "WHERE parent_span_id IS NULL AND start_ts >= ?",
+            (since_ts,),
+        ).fetchall()
+        total_emissions = 0.0
+        total_energy = 0.0
+        for r in emission_rows:
+            try:
+                a = json.loads(r["attributes_json"] or "{}")
+            except json.JSONDecodeError:
+                continue
+            total_emissions += _float_or_none(a.get("energy.emissions_kg")) or 0.0
+            total_energy += _float_or_none(a.get("energy.energy_kwh")) or 0.0
+
         # Trace count
         trace_count = conn.execute(
             "SELECT COUNT(DISTINCT trace_id) AS c FROM spans "
@@ -222,6 +248,8 @@ def metrics_summary(since_ts: Optional[float] = None) -> Dict[str, Any]:
             "since_ts": since_ts,
             "trace_count": trace_count,
             "total_cost_usd": round(total_cost, 6),
+            "total_emissions_kg": total_emissions,
+            "total_energy_kwh": total_energy,
             "total_input_tokens": total_input_tokens,
             "total_output_tokens": total_output_tokens,
             "success_rate": round(success_rate, 4),

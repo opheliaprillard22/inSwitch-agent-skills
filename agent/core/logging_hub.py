@@ -13,12 +13,16 @@ explicitly into the HTTP server, runner, and CLI; once no module imports
 ``LOG_STREAM_HUB`` directly, the global can be removed.
 """
 
+import contextvars
 import json
 import os
 import threading
+from contextlib import contextmanager
 from datetime import datetime
 from queue import Queue
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterator, List, Optional
+
+from tracing import current_trace_id
 
 from core.config import LOGS_DIR
 
@@ -59,6 +63,25 @@ class LogStreamHub:
 LOG_STREAM_HUB: LogStreamHub = LogStreamHub()
 
 
+# Identifier the client chose for the request being served (POST /intent
+# ``request_id``). Every event logged while serving it carries it, so a chat
+# UI can pick out the live progress of its own request from /logs/stream.
+# Held in a contextvar so delegated sub-agent turns inherit it.
+_current_request: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar(
+    "current_request", default=None
+)
+
+
+@contextmanager
+def request_context(request_id: Optional[str]) -> Iterator[None]:
+    """Tag every ``log_event`` inside the block with ``request_id``."""
+    token = _current_request.set(request_id)
+    try:
+        yield
+    finally:
+        _current_request.reset(token)
+
+
 def log_event(event_type: str, payload: Dict[str, Any]) -> None:
     """Append a JSON Lines record to today's log file and publish it live.
 
@@ -71,7 +94,13 @@ def log_event(event_type: str, payload: Dict[str, Any]) -> None:
     timestamp = datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
     date_str = datetime.utcnow().date().isoformat()
     log_path = os.path.join(LOGS_DIR, f"{date_str}.log")
-    record = {"ts": timestamp, "event": event_type, **payload}
+    record: Dict[str, Any] = {"ts": timestamp, "event": event_type, **payload}
+    request_id = _current_request.get()
+    if request_id:
+        record.setdefault("request_id", request_id)
+    trace_id = current_trace_id()
+    if trace_id:
+        record.setdefault("trace_id", trace_id)
     line = json.dumps(record, ensure_ascii=True)
     with open(log_path, "a", encoding="utf-8") as handle:
         handle.write(line + "\n")

@@ -3,6 +3,9 @@ export const API_BASE = configuredBase && configuredBase.length > 0
   ? configuredBase.replace(/\/+$/, '')
   : 'http://localhost:8085';
 
+// Excel log of every run (run time, emissions, energy, tokens, cost...).
+export const RUNS_XLSX_URL = `${API_BASE}/metrics/runs.xlsx`;
+
 type TraceStatus = 'ok' | 'error';
 
 export type TraceListItem = {
@@ -16,6 +19,7 @@ export type TraceListItem = {
   llm_calls: number;
   tool_calls: number;
   total_cost_usd: number;
+  emissions_kg?: number | null;
 };
 
 export type TracesResponse = {
@@ -50,6 +54,8 @@ export type MetricsSummaryResponse = {
   since_ts: number;
   trace_count: number;
   total_cost_usd: number;
+  total_emissions_kg?: number;
+  total_energy_kwh?: number;
   total_input_tokens: number;
   total_output_tokens: number;
   success_rate: number;

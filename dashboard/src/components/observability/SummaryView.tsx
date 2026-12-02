@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { getMetricsSummary, MetricsSummaryResponse, TimeseriesWindow } from '../../api/tracing';
+import { getMetricsSummary, MetricsSummaryResponse, RUNS_XLSX_URL, TimeseriesWindow } from '../../api/tracing';
 import usePolledFetch from '../../hooks/usePolledFetch';
 import { useCurrency } from '../../hooks/useCurrency';
 import { formatCurrency } from '../../utils/currency';
+import { EMISSIONS_SCOPE_NOTE, formatEmissions } from '../../utils/emissions';
 import ChartsPanel from './ChartsPanel';
 
 type SummaryViewProps = {
@@ -120,6 +121,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({ onOpenTraces }) => {
             </span>
           )}
         </div>
+        <div className="observability-header-actions">
         <button
           type="button"
           className="observability-action"
@@ -132,6 +134,17 @@ const SummaryView: React.FC<SummaryViewProps> = ({ onOpenTraces }) => {
         >
           {isInitialLoading || isRefreshing ? 'Refreshing…' : 'Refresh'}
         </button>
+        <button
+          type="button"
+          className="observability-action"
+          onClick={() => {
+            window.location.href = RUNS_XLSX_URL;
+          }}
+          title="One row per run: run time, emissions, energy, tokens, cost, calls, hardware"
+        >
+          Download runs (Excel)
+        </button>
+        </div>
       </div>
 
       {isInitialLoading && !data && (
@@ -168,6 +181,10 @@ const SummaryView: React.FC<SummaryViewProps> = ({ onOpenTraces }) => {
             <article className="kpi-card kpi-card-duration">
               <p className="kpi-label">Avg duration</p>
               <p className="kpi-value">{formatAvgDuration(data.avg_duration_ms)}</p>
+            </article>
+            <article className="kpi-card kpi-card-emissions" title={EMISSIONS_SCOPE_NOTE}>
+              <p className="kpi-label">Agent emissions (24h)</p>
+              <p className="kpi-value">{formatEmissions(data.total_emissions_kg)}</p>
             </article>
           </div>
 

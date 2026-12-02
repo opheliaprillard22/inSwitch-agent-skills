@@ -1,2 +1,4 @@
 openai>=1.45.0
 requests>=2.31.0
+codecarbon>=3.0
+openpyxl>=3.1

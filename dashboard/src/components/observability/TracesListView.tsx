@@ -3,6 +3,7 @@ import { listTraces, TraceListItem } from '../../api/tracing';
 import usePolledFetch from '../../hooks/usePolledFetch';
 import { useCurrency } from '../../hooks/useCurrency';
 import { formatCurrency } from '../../utils/currency';
+import { EMISSIONS_SCOPE_NOTE, formatEmissions } from '../../utils/emissions';
 
 type TracesListViewProps = {
   onOpenTrace: (traceId: string) => void;
@@ -13,6 +14,7 @@ type SortKey =
   | 'intent_text'
   | 'duration_ms'
   | 'total_cost_usd'
+  | 'emissions_kg'
   | 'llm_calls'
   | 'tool_calls'
   | 'status';
@@ -60,8 +62,8 @@ const compareTraces = (a: TraceListItem, b: TraceListItem, key: SortKey): number
   if (key === 'intent_text') return a.intent_text.localeCompare(b.intent_text);
   if (key === 'status') return a.status.localeCompare(b.status);
 
-  const aValue = a[key as Exclude<SortKey, 'intent_text' | 'status'>] as number;
-  const bValue = b[key as Exclude<SortKey, 'intent_text' | 'status'>] as number;
+  const aValue = (a[key as Exclude<SortKey, 'intent_text' | 'status'>] ?? 0) as number;
+  const bValue = (b[key as Exclude<SortKey, 'intent_text' | 'status'>] ?? 0) as number;
   return aValue - bValue;
 };
 
@@ -212,6 +214,11 @@ const TracesListView: React.FC<TracesListViewProps> = ({ onOpenTrace }) => {
                     Cost {sortArrow('total_cost_usd')}
                   </button>
                 </th>
+                <th title={EMISSIONS_SCOPE_NOTE}>
+                  <button type="button" className="sort-button" onClick={() => handleSort('emissions_kg')}>
+                    Emissions {sortArrow('emissions_kg')}
+                  </button>
+                </th>
                 <th>
                   <button type="button" className="sort-button" onClick={() => handleSort('llm_calls')}>
                     LLM calls {sortArrow('llm_calls')}
@@ -232,7 +239,7 @@ const TracesListView: React.FC<TracesListViewProps> = ({ onOpenTrace }) => {
             <tbody>
               {sortedTraces.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="tool-table-empty">
+                  <td colSpan={8} className="tool-table-empty">
                     No traces found.
                   </td>
                 </tr>
@@ -255,6 +262,7 @@ const TracesListView: React.FC<TracesListViewProps> = ({ onOpenTrace }) => {
                     <td title={trace.intent_text}>{truncateIntent(trace.intent_text)}</td>
                     <td>{formatDuration(trace.duration_ms)}</td>
                     <td>{formatCurrency(trace.total_cost_usd, currency, rates)}</td>
+                    <td>{formatEmissions(trace.emissions_kg)}</td>
                     <td>{trace.llm_calls}</td>
                     <td>{trace.tool_calls}</td>
                     <td>

@@ -7,13 +7,17 @@ reading os.environ.
 
 import os
 
-
 CODE_DIR: str = os.getenv("AGENT_CODE_DIR", "/agent")
 WORKSPACE_DIR: str = os.getenv("AGENT_WORKSPACE_DIR", "/workspace")
 LOGS_DIR: str = os.getenv("AGENT_LOGS_DIR", "/logs")
 SUPERVISOR_DIR: str = os.getenv("AGENT_SUPERVISOR_DIR", "/agent/supervisor")
 
 MODEL: str = os.getenv("OPENAI_MODEL", "gpt-5-mini")
+
+# Ask reasoning models for a summary of their reasoning, streamed to the
+# chat UI as "what the agent is thinking". "auto", "concise", "detailed",
+# or empty/"off" to disable. Ignored for models without reasoning.
+REASONING_SUMMARY: str = os.getenv("OPENAI_REASONING_SUMMARY", "auto").strip().lower()
 
 VERBOSE_DEFAULT: bool = os.getenv("AGENT_VERBOSE", "true").lower() in {
     "1",

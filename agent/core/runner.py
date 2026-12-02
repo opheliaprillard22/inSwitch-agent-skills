@@ -32,7 +32,7 @@ CONTEXT_COMPACTION_LIMIT = 12000
 from tracing import compute_llm_cost, start_span
 
 from core.agent import AgentManager, AgentState, restart_agent_session
-from core.config import MAX_LOG_CHARS, MODEL
+from core.config import MAX_LOG_CHARS, MODEL, REASONING_SUMMARY
 from core.fs import list_folder_overview
 from core.logging_hub import log_event
 from core.prompts import (
@@ -64,6 +64,15 @@ class AgentTurnRunner:
         self.client = client
         self.model = model
         self.verbose = verbose
+        # Reasoning summaries are only available on reasoning models, and
+        # some organisations must be verified to get them. Switched off for
+        # the rest of the process the first time the API refuses them.
+        self.reasoning_summary: str | None = (
+            REASONING_SUMMARY
+            if REASONING_SUMMARY not in {"", "off", "none", "false", "0"}
+            and _is_reasoning_model(model)
+            else None
+        )
 
     # ------------------------------------------------------------------
     # Public entry points
@@ -245,13 +254,21 @@ class AgentTurnRunner:
         if turn_kind:
             span_attrs["gen_ai.turn_kind"] = turn_kind
 
+        log_event(
+            "agent_thinking",
+            {
+                "agent": agent.name,
+                "role": agent.role,
+                "turn_kind": turn_kind or "initial",
+            },
+        )
+
         with start_span("gen_ai.chat", span_attrs) as span:
             try:
-                response = self.client.responses.create(
-                    model=self.model,
-                    input=input_payload,
+                response = self._create_response(
                     instructions=instructions,
                     tools=tools,
+                    input_payload=input_payload,
                     previous_response_id=previous_response_id,
                 )
             except Exception as exc:
@@ -271,7 +288,54 @@ class AgentTurnRunner:
                         "gen_ai.request_id": getattr(response, "_request_id", None),
                     }
                 )
+
+        self._publish_reasoning(response, agent)
         return response
+
+    def _create_response(
+        self,
+        *,
+        instructions: str,
+        tools: List[Dict[str, Any]],
+        input_payload: List[Dict[str, Any]],
+        previous_response_id: str | None,
+    ):
+        """Call ``responses.create``, asking for a reasoning summary when
+        enabled. If the API rejects the reasoning parameter, disable it
+        and retry once without, so the agent keeps working."""
+        kwargs: Dict[str, Any] = {
+            "model": self.model,
+            "input": input_payload,
+            "instructions": instructions,
+            "tools": tools,
+            "previous_response_id": previous_response_id,
+        }
+        if not self.reasoning_summary:
+            return self.client.responses.create(**kwargs)
+        try:
+            return self.client.responses.create(
+                **kwargs, reasoning={"summary": self.reasoning_summary}
+            )
+        except Exception as exc:
+            message = str(exc).lower()
+            if "reasoning" not in message and "summary" not in message:
+                raise
+            log_event(
+                "reasoning_summary_disabled",
+                {"model": self.model, "error": str(exc)[:500]},
+            )
+            self.reasoning_summary = None
+            return self.client.responses.create(**kwargs)
+
+    def _publish_reasoning(self, response: Any, agent: AgentState) -> None:
+        """Log what the model said about its thinking in this response:
+        reasoning summaries, and any text it wrote next to tool calls
+        (which is otherwise dropped, as only the final text is returned)."""
+        has_tool_calls = bool(_extract_tool_calls(response))
+        for text in _extract_reasoning(response, include_messages=has_tool_calls):
+            log_event("agent_reasoning", {"agent": agent.name, "text": text})
+            if self.verbose:
+                print(f"\n[{agent.name} thinking] {text}")
 
     def _process_tool_calls(
         self,
@@ -500,6 +564,31 @@ def _extract_tool_calls(response: Any) -> List[Any]:
         if getattr(item, "type", "") == "function_call":
             calls.append(item)
     return calls
+
+
+def _is_reasoning_model(model: str) -> bool:
+    name = model.lower()
+    return name.startswith(("gpt-5", "o1", "o3", "o4"))
+
+
+def _extract_reasoning(response: Any, *, include_messages: bool) -> List[str]:
+    """Reasoning summary texts, plus assistant message text when the
+    response also carries tool calls (the model narrating its next step)."""
+    texts: List[str] = []
+    for item in getattr(response, "output", None) or []:
+        kind = getattr(item, "type", "")
+        if kind == "reasoning":
+            for part in getattr(item, "summary", None) or []:
+                text = (getattr(part, "text", "") or "").strip()
+                if text:
+                    texts.append(text)
+        elif kind == "message" and include_messages:
+            for content in getattr(item, "content", None) or []:
+                if getattr(content, "type", "") == "output_text":
+                    text = (getattr(content, "text", "") or "").strip()
+                    if text:
+                        texts.append(text)
+    return texts
 
 
 def _extract_text(response: Any) -> str:

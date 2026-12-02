@@ -8,6 +8,7 @@ Exposes the agent over a small JSON-over-HTTP API:
   GET  /logs/stream      Server-Sent Events feed of agent.log lines.
   GET  /traces/...       Trace inspection (delegated to trace_api).
   GET  /metrics/...      Aggregated metrics (delegated to trace_api).
+  GET  /metrics/runs.xlsx Excel log of runs (time, emissions, tokens, cost).
 
 The handler class is produced by ``make_handler_class``: a factory that
 captures the AgentManager, AgentTurnRunner, and LogStreamHub in a closure
@@ -19,6 +20,8 @@ without relying on class-level globals. This replaces the original
 from __future__ import annotations
 
 import json
+import os
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from queue import Empty
 from typing import Any, Dict, Type, TYPE_CHECKING
@@ -28,7 +31,9 @@ from tracing import start_trace
 from trace_api import handle_trace_request
 
 from core.agent import list_agents
+from core import emissions
 from core.fs import list_folder_overview
+from core.logging_hub import request_context
 from core.tools import supervision
 
 if TYPE_CHECKING:
@@ -122,15 +127,36 @@ def make_handler_class(
                 self._send_json(400, {"error": "Missing 'input' string."})
                 return
 
-            with start_trace(
+            # Optional client-chosen id; every log event emitted while
+            # serving this request carries it, so the client can show
+            # live progress from /logs/stream.
+            request_id = data.get("request_id")
+            if not isinstance(request_id, str) or not request_id.strip():
+                request_id = None
+            else:
+                request_id = request_id.strip()[:100]
+
+            started = time.perf_counter()
+            with request_context(request_id), start_trace(
                 "agent.request",
                 {"intent.text": user_input.strip()[:200]},
             ) as handle:
-                response_text = runner.process_user_input(
-                    manager, user_input.strip()
-                )
+                with emissions.measure_emissions() as measurement:
+                    response_text = runner.process_user_input(
+                        manager, user_input.strip()
+                    )
                 handle.set("response.length", len(response_text))
+                emissions.annotate_span(handle, measurement)
                 revisions = supervision.pop_revisions(handle.trace_id)
+            emissions.record_run(
+                trace_id=handle.trace_id,
+                source="api",
+                request=user_input.strip(),
+                response=response_text,
+                status=handle.status,
+                duration_s=time.perf_counter() - started,
+                measurement=measurement,
+            )
 
             self._send_json(
                 200,
@@ -138,6 +164,8 @@ def make_handler_class(
                     "response": response_text,
                     "trace_id": handle.trace_id,
                     "skill_revisions": revisions,
+                    "emissions_kg": measurement.get("emissions_kg"),
+                    "energy_kwh": measurement.get("energy_kwh"),
                 },
             )
 
@@ -160,6 +188,9 @@ def make_handler_class(
             if self.path == "/logs/stream":
                 self._handle_log_stream()
                 return
+            if parsed_url.path == "/metrics/runs.xlsx":
+                self._send_runs_workbook()
+                return
 
             # /traces, /traces/{id}, /metrics/summary, /metrics/timeseries
             if handle_trace_request(
@@ -169,6 +200,26 @@ def make_handler_class(
                 return
 
             self._send_json(404, {"error": "Not found."})
+
+        def _send_runs_workbook(self) -> None:
+            path = emissions.RUNS_XLSX_PATH
+            if not os.path.exists(path):
+                self._send_json(404, {"error": "No runs recorded yet."})
+                return
+            with open(path, "rb") as handle:
+                body = handle.read()
+            self.send_response(200)
+            self.send_header(
+                "Content-Type",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+            self.send_header(
+                "Content-Disposition", 'attachment; filename="agent_runs.xlsx"'
+            )
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
 
         # --- SSE ---------------------------------------------------
 

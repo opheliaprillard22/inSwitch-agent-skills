@@ -12,11 +12,13 @@ Adding a new command is a one-liner: define a function decorated with
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass
 from typing import Callable, Dict, TYPE_CHECKING
 
 from tracing import start_trace
 
+from core import emissions
 from core.agent import list_agents, restart_agent_session
 from core.fs import list_folder_overview
 from core.logging_hub import log_event
@@ -179,11 +181,23 @@ def run_repl(manager: "AgentManager", runner: "AgentTurnRunner") -> None:
             continue
 
         # User intent: forward to the runner under a root trace.
+        started = time.perf_counter()
         with start_trace(
             "agent.request",
             {"intent.text": user_input[:200], "source": "cli"},
         ) as handle:
-            text = runner.process_user_input(manager, user_input)
+            with emissions.measure_emissions() as measurement:
+                text = runner.process_user_input(manager, user_input)
             handle.set("response.length", len(text or ""))
+            emissions.annotate_span(handle, measurement)
+        emissions.record_run(
+            trace_id=handle.trace_id,
+            source="cli",
+            request=user_input,
+            response=text or "",
+            status=handle.status,
+            duration_s=time.perf_counter() - started,
+            measurement=measurement,
+        )
 
         print(text or "(no response)")

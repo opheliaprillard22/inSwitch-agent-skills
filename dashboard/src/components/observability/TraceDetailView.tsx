@@ -4,6 +4,7 @@ import { prism } from "react-syntax-highlighter/dist/esm/styles/prism";
 import { getTrace, TraceSpan } from "../../api/tracing";
 import { useCurrency } from "../../hooks/useCurrency";
 import { formatCurrency } from "../../utils/currency";
+import { EMISSIONS_SCOPE_NOTE, formatEmissions } from "../../utils/emissions";
 
 type TraceDetailViewProps = {
   traceId: string | null;
@@ -19,6 +20,7 @@ type WaterfallSpan = TraceSpan & {
 type TraceStats = {
   totalDurationMs: number;
   totalCostUsd: number;
+  emissionsKg: number | null;
   llmCallCount: number;
   toolCallCount: number;
 };
@@ -83,6 +85,7 @@ const buildStats = (sorted: TraceSpan[]): TraceStats => {
     return {
       totalDurationMs: 0,
       totalCostUsd: 0,
+      emissionsKg: null,
       llmCallCount: 0,
       toolCallCount: 0,
     };
@@ -96,6 +99,7 @@ const buildStats = (sorted: TraceSpan[]): TraceStats => {
   const totalDurationMs = Math.max((traceEnd - traceStart) * 1000, 0);
 
   let totalCostUsd = 0;
+  let emissionsKg: number | null = null;
   let llmCallCount = 0;
   let toolCallCount = 0;
 
@@ -103,9 +107,11 @@ const buildStats = (sorted: TraceSpan[]): TraceStats => {
     if (span.name.startsWith("gen_ai.")) llmCallCount += 1;
     if (span.name.startsWith("tool.")) toolCallCount += 1;
     totalCostUsd += extractCost(span.attributes);
+    const emissions = readNumber(span.attributes["energy.emissions_kg"]);
+    if (emissions !== null) emissionsKg = (emissionsKg ?? 0) + emissions;
   }
 
-  return { totalDurationMs, totalCostUsd, llmCallCount, toolCallCount };
+  return { totalDurationMs, totalCostUsd, emissionsKg, llmCallCount, toolCallCount };
 };
 
 const buildRulerMarks = (totalDurationMs: number) => {
@@ -154,6 +160,7 @@ const TraceDetailView: React.FC<TraceDetailViewProps> = ({
   const [stats, setStats] = useState<TraceStats>({
     totalDurationMs: 0,
     totalCostUsd: 0,
+    emissionsKg: null,
     llmCallCount: 0,
     toolCallCount: 0,
   });
@@ -174,6 +181,7 @@ const TraceDetailView: React.FC<TraceDetailViewProps> = ({
         setStats({
           totalDurationMs: 0,
           totalCostUsd: 0,
+          emissionsKg: null,
           llmCallCount: 0,
           toolCallCount: 0,
         });
@@ -257,6 +265,7 @@ const TraceDetailView: React.FC<TraceDetailViewProps> = ({
         setStats({
           totalDurationMs: 0,
           totalCostUsd: 0,
+          emissionsKg: null,
           llmCallCount: 0,
           toolCallCount: 0,
         });
@@ -336,6 +345,10 @@ const TraceDetailView: React.FC<TraceDetailViewProps> = ({
               <span className="trace-summary-value">
                 {formatCurrency(stats.totalCostUsd, currency, rates)}
               </span>
+            </article>
+            <article className="trace-summary-item" title={EMISSIONS_SCOPE_NOTE}>
+              <span className="trace-summary-label">Agent emissions</span>
+              <span className="trace-summary-value">{formatEmissions(stats.emissionsKg)}</span>
             </article>
             <article className="trace-summary-item">
               <span className="trace-summary-label">LLM calls</span>
