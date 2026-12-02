@@ -16,7 +16,7 @@ import 'reactflow/dist/style.css';
 import logo from './assets/intend-black.svg';
 import ObservabilityView from './components/observability/ObservabilityView';
 import { ActivityStatus, ActivityStep, parseLogRecord, toActivity } from './utils/activity';
-import { EMISSIONS_SCOPE_NOTE, formatEmissions } from './utils/emissions';
+// import { EMISSIONS_SCOPE_NOTE, formatEmissions } from './utils/emissions';
 
 const configuredBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
 const AGENT_BASE = configuredBase && configuredBase.length > 0
@@ -33,7 +33,7 @@ type Message = {
   traceId?: string;
   skillRevisions?: SkillRevision[];
   steps?: ActivityStep[];
-  emissionsKg?: number;
+  // emissionsKg?: number;
 };
 
 type SkillRevision = {
@@ -55,8 +55,7 @@ type GraphNodeData = {
 };
 
 const buildNodeClass = (kind: GraphKind, highlighted?: boolean, label?: string) =>
-  `graph-node ${kind}${label === 'supervisor' ? ' supervisor' : ''}${
-    highlighted ? ' highlighted' : ''
+  `graph-node ${kind}${label === 'supervisor' ? ' supervisor' : ''}${highlighted ? ' highlighted' : ''
   }`;
 
 const normalizeCodeLanguage = (className?: string) => {
@@ -313,10 +312,10 @@ const App: React.FC = () => {
         prev.map((node) =>
           node.id === id
             ? {
-                ...node,
-                data: { ...node.data, highlighted: true },
-                className: buildNodeClass(node.data.kind, true, node.data.label)
-              }
+              ...node,
+              data: { ...node.data, highlighted: true },
+              className: buildNodeClass(node.data.kind, true, node.data.label)
+            }
             : node
         )
       );
@@ -329,10 +328,10 @@ const App: React.FC = () => {
           prev.map((node) =>
             node.id === id
               ? {
-                  ...node,
-                  data: { ...node.data, highlighted: false },
-                  className: buildNodeClass(node.data.kind, false, node.data.label)
-                }
+                ...node,
+                data: { ...node.data, highlighted: false },
+                className: buildNodeClass(node.data.kind, false, node.data.label)
+              }
               : node
           )
         );
@@ -349,10 +348,10 @@ const App: React.FC = () => {
         prev.map((edge) =>
           edge.id === id
             ? {
-                ...edge,
-                data: { ...edge.data, highlighted: true },
-                className: 'graph-edge highlighted'
-              }
+              ...edge,
+              data: { ...edge.data, highlighted: true },
+              className: 'graph-edge highlighted'
+            }
             : edge
         )
       );
@@ -365,10 +364,10 @@ const App: React.FC = () => {
           prev.map((edge) =>
             edge.id === id
               ? {
-                  ...edge,
-                  data: { ...edge.data, highlighted: false },
-                  className: 'graph-edge'
-                }
+                ...edge,
+                data: { ...edge.data, highlighted: false },
+                className: 'graph-edge'
+              }
               : edge
           )
         );
@@ -589,7 +588,7 @@ const App: React.FC = () => {
         response?: string;
         trace_id?: string;
         skill_revisions?: unknown;
-        emissions_kg?: number | null;
+        // emissions_kg?: number | null;
       };
       const agentText = json.response ?? 'No response received.';
       const skillRevisions = normalizeSkillRevisions(json.skill_revisions);
@@ -602,7 +601,7 @@ const App: React.FC = () => {
         traceId: typeof json.trace_id === 'string' ? json.trace_id : undefined,
         skillRevisions: skillRevisions.length > 0 ? skillRevisions : undefined,
         steps: liveStepsRef.current.length > 0 ? liveStepsRef.current : undefined,
-        emissionsKg: typeof json.emissions_kg === 'number' ? json.emissions_kg : undefined
+        // emissionsKg: typeof json.emissions_kg === 'number' ? json.emissions_kg : undefined
       });
     } catch (err) {
       console.error(err);
@@ -677,12 +676,12 @@ const App: React.FC = () => {
     const headers =
       rawHeaders && typeof rawHeaders === 'object'
         ? Object.entries(rawHeaders as Record<string, unknown>).reduce<Record<string, string>>(
-            (acc, [key, val]) => {
-              acc[key] = String(val);
-              return acc;
-            },
-            {}
-          )
+          (acc, [key, val]) => {
+            acc[key] = String(val);
+            return acc;
+          },
+          {}
+        )
         : {};
 
     return {
@@ -1201,11 +1200,11 @@ const App: React.FC = () => {
                           {renderMarkdown(message.text, 'markdown-content message-markdown-content')}
                           {(message.traceId || message.skillRevisions) && (
                             <div className="message-actions">
-                              {message.emissionsKg !== undefined && (
+                              {/* {message.emissionsKg !== undefined && (
                                 <span className="message-emissions" title={EMISSIONS_SCOPE_NOTE}>
                                   {formatEmissions(message.emissionsKg)}
                                 </span>
-                              )}
+                              )} */}
                               {message.traceId && (
                                 <button
                                   type="button"
