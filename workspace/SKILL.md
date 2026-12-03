@@ -52,7 +52,7 @@ Keep the feedback to the user concise.
    - The sub-agent returns a JSON object mapping spatial roles to canonical zone IDs, plus ranked alternatives and a rationale.
    - If the sub-agent returns ambiguous candidates, surface them to the user as a single multiple-choice question instead of asking for raw zone IDs.
    - Use the resolved zone IDs in step 3.
-5. Ask the user whether they would like to have the most balanced options between performance and sustainability, or the best options for performance, or the best option for sustainability.
+5. Ask the user whether they would like to have the most balanced options between performance and energy consumption, or the best options for performance, or the best option for energy consumption.
 6. Before calling `generate_deployment_plans(fixed_services, service_variants)`, convert the user-facing intent selections into the exact planner payload that the function expects.
 
    - The values already shown to the user are the source of truth: extract the actual object-type selections and the actual zone selections from those resolved intent values. If the intent was resolved by the `gate-spatial-reasoning` sub-agent, use the resolved zone IDs.
@@ -116,21 +116,30 @@ Background rule: build the full canonical set internally from the actual selecte
   "adjustment": null,
   "alternatives": []
 }
-12. Get the sustainability score for those 10 selected plans (from step 11): run the function with the plans and get the sustainability score for each plan. For now you will generate the score for each plan randomly based on your assumption of sustainability (most reusable). For each of the plans, the output should be in the following format:
-  {
-  "verdict": "ACCEPT",
-  "score": { "score": 7, "level": "MAJOR" },
-  "reason": "Deployment fits the storage budget (67.6 GiB projected, cost index 0.67572).",
-  "budget": { "budget": "100.0 GiB", "headroom": "32.3 GiB" },
-  "retention_window": { "min": "4.6 hours", "max": "1.4 days", "fits": true, "min_clamped": false },
-  "adjustment": null,
-  "alternatives": []
-}
-13. Based on the user preference stated in step 7: If they want the best option for performance, select the three plans with the highest performance scores. If they want the best option for sustainability, select three plans with the highest sustainability scores. If they did not have a preference, suggestion the three best plans overall and ask them to select one of the alternatives to proceed. Show the user the performance and sustainability scores for each alternative plan, and ask them to select one of the alternatives to proceed. Show both the sustainability and performance scores, and the amount of services it reuses for each of the alternatives.
+12. Get the sustainability score for those 10 selected plans (from step 10) from InSustain: call `get_sustainability_scores(intent, plans)` from `/workspace/script/util.py` once, with all 10 plans in one call. Never invent, estimate or randomize a sustainability score.
+- `intent` is the user's intent in plain words, as stated in step 1.
+- Each plan must describe the complete resulting deployment state: every service instance that would run if the plan were applied, both reused (already running) and new ones, each with its resulting `env_vars`. Include the fixed/dependency services (e.g. `lidar-osef-data-streamer`, `osef-tracked-objects`, `osef-zones`, `object-speeds`, `crosswalk-safety-alert`), not only the `object-in-zone-detection` variants. Settings left out take the service's Helm-chart default. Give each plan a unique `plan_name` (e.g. `Alternative 3`); it is sent as the `plan_id` and echoed back.
+- The result has one entry per plan, in request order:
+  ```json
+  {"scores": [
+    {"plan_id": "Alternative 3", "score": 0.61,
+     "cpu_demand": {"value": 2635.5, "unit": "cpu_seconds", "window_seconds": 1800.0},
+     "status": "ok", "reason": null},
+    {"plan_id": "Alternative 7", "score": 0.55,
+     "cpu_demand": {"value": 2394.3, "unit": "cpu_seconds", "window_seconds": 1800.0},
+     "status": "limited", "reason": "effect of object-speeds OBJECT_TYPE_FILTER is not modelled"},
+    {"plan_id": "Alternative 9", "score": null, "cpu_demand": null,
+     "status": "unsupported", "reason": "service osef-scan-frame is not covered by the CPU model"}
+  ]}
+  ```
+- `score` is 0-10 and measures predicted CPU demand: 0 = no CPU demand, 10 = demand equal to the full reference CPU capacity over the window. **Lower is more sustainable.**
+- `status`: `ok` = fully modelled; `limited` = scored, but `reason` names what the model could not see or assumed - show that reason to the user; `unsupported` = not scored (`score` is null, never treat it as 0) - say so and give the reason.
+- If the call fails (e.g. an `ApiError`), report the error to the user and continue without sustainability scores; do not fall back to made-up values.
+13. Based on the user preference stated in step 7: If they want the best option for performance, select the three plans with the highest performance scores. If they want the best option for sustainability, select the three plans with the lowest InSustain sustainability scores (lowest CPU demand; plans with status `unsupported` rank last). If they did not have a preference, suggestion the three best plans overall and ask them to select one of the alternatives to proceed. Show the user the performance and sustainability scores for each alternative plan, and ask them to select one of the alternatives to proceed. Show both the sustainability and performance scores, and the amount of services it reuses for each of the alternatives. For sustainability, show the InSustain score (0-10, lower is better), the predicted CPU demand (`cpu_demand.value` CPU-seconds over `cpu_demand.window_seconds`), and the status/reason when it is not `ok`.
 14. Show to-be-deployed lists of services, then ask: `Proceed with deployment? (yes/no)`. 
 15. If confirmed, deploy each service in order with `create_instance(service_name, env_vars=...)`. Do not hand-write `POST /instances`. If the selected plan includes the reuse of existing services, re-deploy these services.
 16. Stop on first failure and return partial results.
-17. If user asks for an overview of the 10 alternative plans you selected out of the generated plans, I want you to turn the plans into a json file with the following structure (here is an example): 
+17. If user asks for an overview of the 10 alternative plans you selected out of the generated plans, I want you to turn the plans, including the fixed/dependency services, into a json file with the following structure (here is an example): 
 "plans": [ 
     { 
       "plan_id": "deployment-plan-1", 
@@ -279,6 +288,7 @@ from util import create_instance
 from util import update_instance
 from util import delete_instance
 from util import get_health
+from util import get_sustainability_scores
 ```
 
 ### Which API call function for which endpoint
@@ -293,6 +303,7 @@ from util import get_health
 | `POST /instances` | `create_instance(service_name, ...)` |
 | `PUT /instances/{instance_name}` | `update_instance(instance_name, ...)` |
 | `DELETE /instances/{instance_name}` | `delete_instance(instance_name)` |
+| InSustain `POST /api/ml/predict` | `get_sustainability_scores(intent, plans)` |
 
 You never choose, and never need to know, which API you are talking to. The
 endpoint and its credentials are resolved from the environment by `util.py`:
@@ -535,3 +546,28 @@ Purpose:
 Purpose:
 
 - Pre-flight check via `GET /health`. Returns `{"status": "ok"}`.
+
+#### `get_sustainability_scores(intent: str, plans: list) -> dict`
+
+Purpose:
+
+- Score deployment plans for sustainability via InSustain `POST /api/ml/predict`. The InSustain URL and credentials come from the environment, like the k8s-manager ones.
+- Send all plans in one call; one score comes back per plan, in request order.
+
+Input:
+
+- `intent`: the user's intent in plain words.
+- `plans`: list of plans (or the `{"plans": [...]}` dict). Each plan has `services`, a list of `{"service_name", "env_vars"}` describing every instance that would run (reused and new). Other fields such as `action` are ignored. `plan_id` is taken from `plan_id`, else `plan_name`, else `deployment-plan-<n>`.
+
+Output:
+
+```json
+{"scores": [
+  {"plan_id": "Alternative 1", "score": 0.61,
+   "cpu_demand": {"value": 2635.5, "unit": "cpu_seconds", "window_seconds": 1800.0},
+   "status": "ok", "reason": null}
+]}
+```
+
+- `score`: 0-10, predicted CPU demand relative to the reference capacity. Lower is more sustainable. `null` when `status` is `unsupported`.
+- `status`: `ok`, `limited` (scored; `reason` says what was not modelled) or `unsupported` (not scored).

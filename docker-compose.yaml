@@ -19,6 +19,12 @@ services:
       # (POST/PUT/DELETE /instances, PATCH /kafka/topics/config,
       # POST /snapshots). Leave unset for read-only use.
       - K8S_MANAGER_ADMIN_KEY=${K8S_MANAGER_ADMIN_KEY}
+      # InSustain sustainability scoring (POST /api/ml/predict). Basic auth at
+      # the ingress plus the app's API key, sent as X-API-Key.
+      - INSUSTAIN_URL=${INSUSTAIN_URL:-https://insustain-backend.gate-ai.eu/}
+      - INSUSTAIN_USERNAME=${INSUSTAIN_USERNAME}
+      - INSUSTAIN_PASSWORD=${INSUSTAIN_PASSWORD}
+      - INSUSTAIN_ADMIN_KEY=${INSUSTAIN_ADMIN_KEY}
     volumes:
       - ./workspace:/workspace
       - ./logs:/logs

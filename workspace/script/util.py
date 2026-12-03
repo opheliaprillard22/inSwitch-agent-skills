@@ -37,6 +37,15 @@ K8S_MANAGER_PASSWORD = os.getenv("K8S_MANAGER_PASSWORD", "")
 # Reads need only Basic auth, so this stays empty for read-only use.
 K8S_MANAGER_ADMIN_KEY = os.getenv("K8S_MANAGER_ADMIN_KEY", "")
 
+# InSustain API (sustainability / CPU-demand scoring of deployment plans).
+# Two gates: HTTP Basic at the ingress, then the application's own API key,
+# sent as X-API-Key (INSUSTAIN_ADMIN_KEY).
+INSUSTAIN_URL = os.getenv("INSUSTAIN_URL", "https://insustain-backend.gate-ai.eu/")
+INSUSTAIN_USERNAME = os.getenv("INSUSTAIN_USERNAME", "")
+INSUSTAIN_PASSWORD = os.getenv("INSUSTAIN_PASSWORD", "")
+INSUSTAIN_ADMIN_KEY = os.getenv("INSUSTAIN_ADMIN_KEY", "")
+INSUSTAIN_TIMEOUT_SECONDS = 60
+
 VEHICLE_TYPES = []
 APPROACH_ZONES = []
 PEDESTRIAN_TYPES = []
@@ -214,7 +223,12 @@ def find_all_plans(
     }
     # and each candidate list needs a stable order of its own
     for edge, candidates in by_edge.items():
-        candidates.sort(key=lambda inst: (tuple(sorted(inst["types"])), tuple(sorted(inst["zones"]))))
+        candidates.sort(
+            key=lambda inst: (
+                tuple(sorted(inst["types"])),
+                tuple(sorted(inst["zones"])),
+            )
+        )
     plans: list[list[dict[str, Any]]] = []
 
     def backtrack(
@@ -373,6 +387,7 @@ def generate_deployment_plans(
 
     return {"plans": generated}
 
+
 # ---------------------------------------------------------------------------
 # k8s-manager HTTP client
 #
@@ -400,6 +415,18 @@ def _resolve_endpoint(service_endpoint: str | None) -> str:
     return (service_endpoint or DEFAULT_SERVICE_ENDPOINT).rstrip("/")
 
 
+def _basic_and_admin_headers(
+    username: str, password: str, admin_key: str, key_header: str = "X-Admin-Key"
+) -> dict[str, str]:
+    headers: dict[str, str] = {}
+    if username and password:
+        raw = f"{username}:{password}".encode("utf-8")
+        headers["Authorization"] = "Basic " + base64.b64encode(raw).decode("ascii")
+    if admin_key:
+        headers[key_header] = admin_key
+    return headers
+
+
 def _auth_header() -> dict[str, str]:
     """Build the auth headers for whatever is configured.
 
@@ -412,13 +439,18 @@ def _auth_header() -> dict[str, str]:
     Secrets go in headers and never in the URL, because ApiError puts the URL
     in its message, which reaches the logs, the trace DB and the model.
     """
-    headers: dict[str, str] = {}
-    if K8S_MANAGER_USERNAME and K8S_MANAGER_PASSWORD:
-        raw = f"{K8S_MANAGER_USERNAME}:{K8S_MANAGER_PASSWORD}".encode("utf-8")
-        headers["Authorization"] = "Basic " + base64.b64encode(raw).decode("ascii")
-    if K8S_MANAGER_ADMIN_KEY:
-        headers["X-Admin-Key"] = K8S_MANAGER_ADMIN_KEY
-    return headers
+    return _basic_and_admin_headers(
+        K8S_MANAGER_USERNAME, K8S_MANAGER_PASSWORD, K8S_MANAGER_ADMIN_KEY
+    )
+
+
+def _insustain_auth_header() -> dict[str, str]:
+    return _basic_and_admin_headers(
+        INSUSTAIN_USERNAME,
+        INSUSTAIN_PASSWORD,
+        INSUSTAIN_ADMIN_KEY,
+        key_header="X-API-Key",
+    )
 
 
 def _build_url(
@@ -454,7 +486,12 @@ def _build_url(
 #
 # Set K8S_MANAGER_DEBUG=0 to silence.
 
-_DEBUG = os.getenv("K8S_MANAGER_DEBUG", "1").strip().lower() not in {"0", "false", "no", "off"}
+_DEBUG = os.getenv("K8S_MANAGER_DEBUG", "1").strip().lower() not in {
+    "0",
+    "false",
+    "no",
+    "off",
+}
 _REQUEST_COUNT = 0
 _REQUEST_SECONDS = 0.0
 _REPEAT_WARNED = set()
@@ -547,9 +584,7 @@ def _cached_status(
             )
         return _STATUS_CACHE[key]
 
-    payload = _request(
-        "GET", service_endpoint, "status", params={"name": service_name}
-    )
+    payload = _request("GET", service_endpoint, "status", params={"name": service_name})
     instances = _instances_from_payload(payload)
     if _CACHE_ENABLED:
         _STATUS_CACHE[key] = instances
@@ -575,7 +610,10 @@ def _request(
     a success case and must not be handed to json.loads.
     """
     # print with colour
-    print(f"\033[1;34mDEBUG: _request({method}, {service_endpoint}, {relative_path}, {params}, {body})\033[0m", file=sys.stderr)
+    print(
+        f"\033[1;34mDEBUG: _request({method}, {service_endpoint}, {relative_path}, {params}, {body})\033[0m",
+        file=sys.stderr,
+    )
     url = _build_url(service_endpoint, relative_path, params)
     data = None
     headers = {"Accept": "application/json"}
@@ -1036,9 +1074,7 @@ def update_instance(
     body: dict[str, Any] = {}
     if env_vars is not None:
         body["env_vars"] = _stringify_env(env_vars)
-    result = _request(
-        "PUT", service_endpoint, f"instances/{instance_name}", body=body
-    )
+    result = _request("PUT", service_endpoint, f"instances/{instance_name}", body=body)
     invalidate_status_cache()
     return result or {}
 
@@ -1052,3 +1088,109 @@ def delete_instance(
     _request("DELETE", service_endpoint, f"instances/{instance_name}")
     invalidate_status_cache()
     return {"instance_name": instance_name, "deleted": True}
+
+
+# ---------------------------------------------------------------------------
+# InSustain client: sustainability scoring of deployment plans
+#
+# POST {INSUSTAIN_URL}/api/ml/predict with the user intent and a list of
+# plans; answers one score per plan with the predicted CPU demand.
+# ---------------------------------------------------------------------------
+
+_INSUSTAIN_PREDICT_PATH = "api/ml/predict"
+
+
+def _insustain_request(path: str, body: dict[str, Any]) -> Any:
+    """POST JSON to InSustain and return the parsed response.
+
+    Kept separate from _request so k8s-manager credentials are never sent to
+    InSustain (and vice versa). Secrets travel only in headers.
+    """
+    base = (INSUSTAIN_URL or "").rstrip("/") + "/"
+    url = urljoin(base, path.lstrip("/"))
+    headers = {"Accept": "application/json", "Content-Type": "application/json"}
+    headers.update(_insustain_auth_header())
+    data = json.dumps(body).encode("utf-8")
+    request = Request(url, data=data, headers=headers, method="POST")
+    started = _debug_request_start("POST", url, prefix="insustain")
+    try:
+        with urlopen(request, timeout=INSUSTAIN_TIMEOUT_SECONDS) as response:
+            charset = response.headers.get_content_charset() or "utf-8"
+            raw = response.read().decode(charset)
+            status = getattr(response, "status", None) or getattr(response, "code", "?")
+            _debug_request_end(started, f"{status} {len(raw)}B", prefix="insustain")
+    except HTTPError as exc:
+        _debug_request_end(started, f"HTTP {exc.code}", prefix="insustain")
+        raw_error = exc.read().decode("utf-8", errors="replace")
+        detail = raw_error
+        try:
+            parsed = json.loads(raw_error)
+        except ValueError:
+            parsed = None
+        if isinstance(parsed, dict):
+            detail = str(parsed.get("detail") or parsed.get("error") or raw_error)
+        if exc.code in (401, 403):
+            basic_set = bool(INSUSTAIN_USERNAME and INSUSTAIN_PASSWORD)
+            detail = (
+                "InSustain rejected the request; \
+                INSUSTAIN_USERNAME/INSUSTAIN_PASSWORD "
+                + ("are set" if basic_set else "are not set")
+                + ", INSUSTAIN_ADMIN_KEY "
+                + ("is set" if INSUSTAIN_ADMIN_KEY else "is not set")
+            )
+        raise ApiError(exc.code, detail[:500], url) from exc
+    except URLError as exc:
+        _debug_request_end(
+            started, f"connection failed: {exc.reason}", prefix="insustain"
+        )
+        raise ApiError(0, f"connection failed: {exc.reason}", url) from exc
+
+    if not raw.strip():
+        return None
+    try:
+        return json.loads(raw)
+    except ValueError as exc:
+        raise ApiError(0, f"invalid JSON: {raw[:200]}", url) from exc
+
+
+def _insustain_plan(plan: dict[str, Any], index: int) -> dict[str, Any]:
+    """Reduce a plan to the {plan_id, services: [{service_name, env_vars}]} shape."""
+    plan_id = plan.get("plan_id") or plan.get("plan_name") or f"deployment-plan-{index}"
+    services = []
+    for service in plan.get("services") or []:
+        name = service.get("service_name")
+        if not name:
+            continue
+        services.append(
+            {"service_name": name, "env_vars": dict(service.get("env_vars") or {})}
+        )
+    return {"plan_id": str(plan_id), "services": services}
+
+
+def get_sustainability_scores(
+    intent: str, plans: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """POST /api/ml/predict on InSustain: one sustainability score per plan.
+
+    `intent` is the user's intent in plain words. `plans` is a list of plans as
+    produced by generate_deployment_plans (or the {"plans": [...]} dict itself);
+    each needs `services` with `service_name` and `env_vars`. `plan_id` is taken
+    from `plan_id`, else `plan_name`, else "deployment-plan-<n>".
+
+    Returns {"scores": [{"plan_id", "score", "cpu_demand", "status", "reason"}]}
+    in the order InSustain answers. `status` is "ok", "limited" (scored, but
+    some config is not modelled - see `reason`) or "unsupported" (`score` and
+    `cpu_demand` are null).
+    """
+    if not intent or not str(intent).strip():
+        raise ValueError("intent is required")
+    if isinstance(plans, dict):
+        plans = plans.get("plans") or []
+    if not plans:
+        raise ValueError("plans must be a non-empty list")
+    body = {
+        "intent": str(intent),
+        "plans": [_insustain_plan(plan, i) for i, plan in enumerate(plans, start=1)],
+    }
+    result = _insustain_request(_INSUSTAIN_PREDICT_PATH, body) or {}
+    return {"scores": list(result.get("scores") or [])}
